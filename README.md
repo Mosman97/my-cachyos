@@ -4,7 +4,7 @@ Kleine Tools für mein CachyOS-Setup.
 
 ## Attack Shark X3 Akku
 
-Das [Plasma-Widget](mouse/) zeigt den Akkustand der Maus neben einem Maussymbol direkt in der Taskleiste an. Es liest die vom 2,4-GHz-Dongle (`1d57:fa60`) gesendeten HID-Reports und zeigt `-- %`, wenn kein aktueller Wert vorliegt. Getestet mit Plasma 6.8.3. Der Helfer braucht Python 3 und `python-dbus-next`.
+Das [Plasma-Widget](mouse/) zeigt den Akkustand der Maus unter einem Maussymbol direkt in der Taskleiste an. Es liest die vom 2,4-GHz-Dongle (`1d57:fa60`) gesendeten HID-Reports und zeigt `-- %`, wenn kein aktueller Wert vorliegt. Getestet mit Plasma 6.8.3. Der Helfer braucht Python 3 und `python-dbus-next`.
 
 ### Installation
 

@@ -43,22 +43,30 @@ PlasmoidItem {
         iface: root.busName
     }
 
-    RowLayout {
+    ColumnLayout {
         id: display
         anchors.centerIn: parent
-        spacing: Kirigami.Units.smallSpacing
+        height: Math.min(implicitHeight, root.height)
+        spacing: 0
 
         Kirigami.Icon {
+            readonly property int preferredSize: Math.round(Kirigami.Units.iconSizes.small * 1.25)
+
             source: "input-mouse-symbolic"
-            Layout.preferredWidth: Kirigami.Units.iconSizes.small
-            Layout.preferredHeight: Kirigami.Units.iconSizes.small
+            Layout.alignment: Qt.AlignHCenter
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            Layout.preferredWidth: preferredSize
+            Layout.preferredHeight: preferredSize
+            Layout.maximumHeight: preferredSize
         }
 
         PlasmaComponents.Label {
             id: label
             text: root.batteryText
-            horizontalAlignment: Text.AlignRight
-            Layout.preferredWidth: widest.advanceWidth
+            font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.9
+            horizontalAlignment: Text.AlignHCenter
+            Layout.preferredWidth: Math.ceil(widest.advanceWidth)
 
             TextMetrics {
                 id: widest
