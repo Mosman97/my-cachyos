@@ -1,0 +1,14 @@
+[Unit]
+Description=Attack Shark X3 battery status
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=io.github.attackshark.X3Battery
+ExecStart=/usr/bin/python3 -I %h/.local/share/plasma/plasmoids/io.github.attackshark.x3battery/contents/code/battery.py
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target

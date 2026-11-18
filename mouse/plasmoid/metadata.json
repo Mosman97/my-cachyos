@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Id": "io.github.attackshark.x3battery",
+        "Name": "Attack Shark X3 Battery",
+        "Name[de]": "Attack Shark X3 Akku",
+        "Description": "Battery level of the Attack Shark X3 mouse",
+        "Description[de]": "Akkustand der Attack Shark X3",
+        "Icon": "input-mouse-symbolic",
+        "Category": "System Information",
+        "Version": "1.0.1",
+        "License": "MIT"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
