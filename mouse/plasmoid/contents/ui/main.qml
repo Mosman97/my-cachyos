@@ -10,9 +10,10 @@ PlasmoidItem {
     id: root
 
     readonly property string busName: "io.github.attackshark.X3Battery"
-    readonly property var percent: serviceWatcher.registered ? battery.properties.Percent : undefined
-    readonly property string batteryText: typeof percent === "number" && percent >= 0
-        ? percent + " %" : "-- %"
+    // The initial D-Bus property reply can wrap the integer in a QML value object.
+    readonly property real percent: serviceWatcher.registered
+        ? Number(battery.properties.Percent ?? -1) : -1
+    readonly property string batteryText: percent >= 0 ? percent + " %" : "-- %"
 
     implicitWidth: display.implicitWidth + 2 * Kirigami.Units.smallSpacing
     implicitHeight: display.implicitHeight
