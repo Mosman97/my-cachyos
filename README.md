@@ -8,25 +8,21 @@ Das [Plasma-Widget](mouse/) zeigt den Akkustand der Maus unter einem Maussymbol 
 
 ### Installation
 
-Wechsle in `mouse/`. Die udev-Regel gibt UID `1000` Lesezugriff auf die Statusschnittstelle. Prüfe deine UID mit `id -u` und passe sie bei Bedarf in der Regel an.
+Führe das Skript aus dem Repo-Ordner in deiner Plasma-Sitzung aus.
 
-```fish
-kpackagetool6 --type Plasma/Applet --install ./plasmoid
-sudo install -m 0644 71-attack-shark-x3-battery.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules
-install -Dm644 attack-shark-x3-battery.service ~/.config/systemd/user/attack-shark-x3-battery.service
-systemctl --user enable --now attack-shark-x3-battery.service
+```bash
+./mouse/install.sh
 ```
 
-Stecke den Dongle neu ein und füge **Attack Shark X3 Akku** über den Bearbeitungsmodus zur Taskleiste hinzu. Plasma speichert die Position. Der Helfer startet bei der nächsten Anmeldung automatisch.
+Das Skript installiert oder aktualisiert das Widget, richtet die udev-Regel für deine Benutzer-ID ein und startet den Akkudienst. Stecke den Dongle danach neu ein und füge **Attack Shark X3 Akku** bei Bedarf über den Bearbeitungsmodus zur Taskleiste hinzu. Der Helfer startet bei der nächsten Anmeldung automatisch.
 
 ### Deinstallation
 
 Entferne das Widget im Bearbeitungsmodus der Taskleiste und führe diese Befehle aus.
 
-```fish
+```bash
 systemctl --user disable --now attack-shark-x3-battery.service
-rm ~/.config/systemd/user/attack-shark-x3-battery.service
+rm "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/attack-shark-x3-battery.service"
 systemctl --user daemon-reload
 kpackagetool6 --type Plasma/Applet --remove io.github.attackshark.x3battery
 sudo rm /etc/udev/rules.d/71-attack-shark-x3-battery.rules

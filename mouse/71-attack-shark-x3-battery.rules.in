@@ -1,0 +1,2 @@
+# Read access for the installing user on the receiver's status interface only.
+ACTION!="remove", SUBSYSTEM=="hidraw", ENV{ID_USB_VENDOR_ID}=="1d57", ENV{ID_USB_MODEL_ID}=="fa60", ENV{ID_USB_INTERFACE_NUM}=="02", RUN{program}+="/usr/bin/setfacl -m u:@UID@:r-- $devnode"
