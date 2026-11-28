@@ -34,4 +34,4 @@ systemctl --user daemon-reload
 systemctl --user enable "$service"
 systemctl --user restart "$service"
 
-echo 'Stecke den Dongle neu ein und füge bei Bedarf „Attack Shark X3 Akku“ zur Taskleiste hinzu.'
+echo 'Stecke die Dongles von Maus und Tastatur neu ein und füge bei Bedarf „Attack Shark X3 Akku“ zur Taskleiste hinzu.'

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
-"""Read Attack Shark X3 status reports and publish its battery level on D-Bus."""
+"""Publish the mouse and keyboard battery levels on D-Bus."""
 
 import asyncio
+import fcntl
 import os
 from pathlib import Path
 import sys
@@ -13,11 +14,17 @@ from dbus_next.service import ServiceInterface, dbus_property
 
 BUS_NAME = "io.github.attackshark.X3Battery"
 OBJECT_PATH = "/io/github/attackshark/X3Battery"
-HID_ID = (0x0003, 0x1D57, 0xFA60)
+MOUSE_HID_ID = "0003:00001D57:0000FA60"
+KEYBOARD_HID_ID = "0003:00003151:00005038"
 UNKNOWN = -1
 # The receiver normally sends a battery report every few seconds.
 BATTERY_TIMEOUT = 18
 RECONNECT_DELAY = 3
+KEYBOARD_POLL_INTERVAL = 30
+KEYBOARD_REPORT_SIZE = 65  # Report ID plus 64 bytes of data.
+# HIDIOCSFEATURE(65) and HIDIOCGFEATURE(65) from linux/hidraw.h on CachyOS.
+SET_FEATURE = 0xC0414806
+GET_FEATURE = 0xC0414807
 
 
 def report_ids(descriptor):
@@ -52,20 +59,51 @@ def report_ids(descriptor):
     return inputs, features
 
 
-def receiver_nodes():
+def receiver_nodes(identity):
     for node in sorted(Path("/sys/class/hidraw").glob("hidraw*")):
         try:
-            device = node / "device"
-            for line in (device / "uevent").read_text(errors="replace").splitlines():
-                if line.startswith("HID_ID="):
-                    identity = tuple(int(field, 16) for field in line[7:].split(":"))
-                    if identity == HID_ID:
-                        inputs, features = report_ids((device / "report_descriptor").read_bytes())
-                        if 0x03 in inputs and 0x04 in features:
-                            yield Path("/dev") / node.name
-                    break
-        except (OSError, ValueError):
+            if f"HID_ID={identity}" in (node / "device/uevent").read_text(errors="replace").splitlines():
+                yield node
+        except OSError:
             continue
+
+
+def mouse_receiver_nodes():
+    for node in receiver_nodes(MOUSE_HID_ID):
+        try:
+            inputs, features = report_ids((node / "device/report_descriptor").read_bytes())
+            if 0x03 in inputs and 0x04 in features:
+                yield Path("/dev") / node.name
+        except OSError:
+            continue
+
+
+def keyboard_receiver_nodes():
+    for node in receiver_nodes(KEYBOARD_HID_ID):
+        try:
+            interface = (node / "device").resolve().parent / "bInterfaceNumber"
+            if interface.read_text().strip() == "02":
+                yield Path("/dev") / node.name
+        except OSError:
+            continue
+
+
+def read_keyboard_battery(node):
+    # MonsGeek/Akko HID protocol §2.2, GET_DONGLE_STATUS (F7).
+    request = bytearray(KEYBOARD_REPORT_SIZE)
+    request[1] = 0xF7
+    request[8] = 0x08  # Checksum for a command with no parameters.
+    reply = bytearray(KEYBOARD_REPORT_SIZE)
+    fd = os.open(node, os.O_RDWR)
+    try:
+        fcntl.ioctl(fd, SET_FEATURE, request)
+        length = fcntl.ioctl(fd, GET_FEATURE, reply)
+    finally:
+        os.close(fd)
+    if length < 10 or reply[1] > 1 or reply[3] != 0 or reply[5] != 1 or reply[7] != 1:
+        return UNKNOWN
+    # An empty cache after the receiver powers up also reports zero.
+    return reply[2] if 1 <= reply[2] <= 100 else UNKNOWN
 
 
 def decode_battery(report):
@@ -86,15 +124,31 @@ class Battery(ServiceInterface):
     def __init__(self):
         super().__init__(BUS_NAME)
         self.percent = UNKNOWN
+        self.keyboard_present = False
+        self.keyboard_percent = UNKNOWN
 
     @dbus_property(access=PropertyAccess.READ)
     def Percent(self) -> "i":
         return self.percent
 
+    @dbus_property(access=PropertyAccess.READ)
+    def KeyboardPresent(self) -> "b":
+        return self.keyboard_present
+
+    @dbus_property(access=PropertyAccess.READ)
+    def KeyboardPercent(self) -> "i":
+        return self.keyboard_percent
+
     def publish(self, percent):
         if percent != self.percent:
             self.percent = percent
             self.emit_properties_changed({"Percent": percent})
+
+    def publish_keyboard(self, present, percent):
+        if (present, percent) != (self.keyboard_present, self.keyboard_percent):
+            self.keyboard_present = present
+            self.keyboard_percent = percent
+            self.emit_properties_changed({"KeyboardPresent": present, "KeyboardPercent": percent})
 
 
 async def watch_receiver(node, battery):
@@ -138,7 +192,7 @@ async def monitor(battery):
     last_error = None
     while True:
         error = None
-        for node in receiver_nodes():
+        for node in mouse_receiver_nodes():
             try:
                 await watch_receiver(node, battery)
                 break
@@ -150,13 +204,31 @@ async def monitor(battery):
         await asyncio.sleep(RECONNECT_DELAY)
 
 
+async def monitor_keyboard(battery):
+    last_error = None
+    while True:
+        node = next(keyboard_receiver_nodes(), None)
+        percent = UNKNOWN
+        error = None
+        if node is not None:
+            try:
+                percent = await asyncio.to_thread(read_keyboard_battery, node)
+            except OSError as exc:
+                error = str(exc)
+        if error and error != last_error:
+            print(f"Keyboard battery: {error}", file=sys.stderr, flush=True)
+        last_error = error
+        battery.publish_keyboard(node is not None, percent)
+        await asyncio.sleep(KEYBOARD_POLL_INTERVAL if percent != UNKNOWN else RECONNECT_DELAY)
+
+
 async def main():
     bus = await MessageBus().connect()
     battery = Battery()
     bus.export(OBJECT_PATH, battery)
     if await bus.request_name(BUS_NAME, NameFlag.DO_NOT_QUEUE) != RequestNameReply.PRIMARY_OWNER:
         raise RuntimeError(f"Could not acquire D-Bus name {BUS_NAME}")
-    await asyncio.gather(monitor(battery), bus.wait_for_disconnect())
+    await asyncio.gather(monitor(battery), monitor_keyboard(battery), bus.wait_for_disconnect())
     raise RuntimeError("Disconnected from the session bus")
 
 
