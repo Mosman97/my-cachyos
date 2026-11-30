@@ -88,7 +88,7 @@ def keyboard_receiver_nodes():
             continue
 
 
-def read_keyboard_battery(node):
+def read_keyboard_status(node):
     # MonsGeek/Akko HID protocol §2.2, GET_DONGLE_STATUS (F7).
     request = bytearray(KEYBOARD_REPORT_SIZE)
     request[1] = 0xF7
@@ -101,35 +101,45 @@ def read_keyboard_battery(node):
     finally:
         os.close(fd)
     if length < 10 or reply[1] > 1 or reply[3] != 0 or reply[5] != 1 or reply[7] != 1:
-        return UNKNOWN
+        return UNKNOWN, False
     # An empty cache after the receiver powers up also reports zero.
-    return reply[2] if 1 <= reply[2] <= 100 else UNKNOWN
+    percent = reply[2] if 1 <= reply[2] <= 100 else UNKNOWN
+    return percent, reply[4] == 1
 
 
-def decode_battery(report):
+def decode_mouse_status(report):
     # x3ctl/protocol.py, parse_status and StatusEvent.battery_percent.
     if len(report) < 5 or report[0] != 0x03:
         return None
     event = int.from_bytes(report[1:3], "little")
     if event == 0x4010:
         level = report[4]
+        # 0x4010 carries a power status byte; 0x6000 only carries the level.
+        charging = report[3] == 0
     elif event == 0x6000:
         level = int.from_bytes(report[3:5], "little")
+        charging = False
     else:
         return None
-    return level * 10 if 1 <= level <= 10 else None
+    return (level * 10, charging) if 1 <= level <= 10 else None
 
 
 class Battery(ServiceInterface):
     def __init__(self):
         super().__init__(BUS_NAME)
         self.percent = UNKNOWN
+        self.charging = False
         self.keyboard_present = False
         self.keyboard_percent = UNKNOWN
+        self.keyboard_charging = False
 
     @dbus_property(access=PropertyAccess.READ)
     def Percent(self) -> "i":
         return self.percent
+
+    @dbus_property(access=PropertyAccess.READ)
+    def Charging(self) -> "b":
+        return self.charging
 
     @dbus_property(access=PropertyAccess.READ)
     def KeyboardPresent(self) -> "b":
@@ -139,16 +149,27 @@ class Battery(ServiceInterface):
     def KeyboardPercent(self) -> "i":
         return self.keyboard_percent
 
-    def publish(self, percent):
-        if percent != self.percent:
-            self.percent = percent
-            self.emit_properties_changed({"Percent": percent})
+    @dbus_property(access=PropertyAccess.READ)
+    def KeyboardCharging(self) -> "b":
+        return self.keyboard_charging
 
-    def publish_keyboard(self, present, percent):
-        if (present, percent) != (self.keyboard_present, self.keyboard_percent):
+    def publish(self, percent, charging=False):
+        if (percent, charging) != (self.percent, self.charging):
+            self.percent = percent
+            self.charging = charging
+            self.emit_properties_changed({"Percent": percent, "Charging": charging})
+
+    def publish_keyboard(self, present, percent, charging):
+        current = (self.keyboard_present, self.keyboard_percent, self.keyboard_charging)
+        if (present, percent, charging) != current:
             self.keyboard_present = present
             self.keyboard_percent = percent
-            self.emit_properties_changed({"KeyboardPresent": present, "KeyboardPercent": percent})
+            self.keyboard_charging = charging
+            self.emit_properties_changed({
+                "KeyboardPresent": present,
+                "KeyboardPercent": percent,
+                "KeyboardCharging": charging,
+            })
 
 
 async def watch_receiver(node, battery):
@@ -170,12 +191,12 @@ async def watch_receiver(node, battery):
             loop.remove_reader(fd)
             disconnected.set_result(None)
             return
-        percent = decode_battery(report)
-        if percent is not None:
+        status = decode_mouse_status(report)
+        if status is not None:
             if expiry is not None:
                 expiry.cancel()
             expiry = loop.call_later(BATTERY_TIMEOUT, battery.publish, UNKNOWN)
-            battery.publish(percent)
+            battery.publish(*status)
 
     try:
         loop.add_reader(fd, read_report)
@@ -209,16 +230,17 @@ async def monitor_keyboard(battery):
     while True:
         node = next(keyboard_receiver_nodes(), None)
         percent = UNKNOWN
+        charging = False
         error = None
         if node is not None:
             try:
-                percent = await asyncio.to_thread(read_keyboard_battery, node)
+                percent, charging = await asyncio.to_thread(read_keyboard_status, node)
             except OSError as exc:
                 error = str(exc)
         if error and error != last_error:
             print(f"Keyboard battery: {error}", file=sys.stderr, flush=True)
         last_error = error
-        battery.publish_keyboard(node is not None, percent)
+        battery.publish_keyboard(node is not None, percent, charging)
         await asyncio.sleep(KEYBOARD_POLL_INTERVAL if percent != UNKNOWN else RECONNECT_DELAY)
 
 

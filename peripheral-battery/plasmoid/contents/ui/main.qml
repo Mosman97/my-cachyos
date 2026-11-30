@@ -10,13 +10,7 @@ PlasmoidItem {
     id: root
 
     readonly property string busName: "io.github.attackshark.X3Battery"
-    // The initial D-Bus property reply can wrap the integer in a QML value object.
-    readonly property real percent: serviceWatcher.registered
-        ? Number(battery.properties.Percent ?? -1) : -1
-    readonly property string batteryText: percent >= 0 ? percent + " %" : "-- %"
     readonly property bool keyboardPresent: serviceWatcher.registered && battery.keyboardConnected
-    readonly property real keyboardPercent: keyboardPresent ? battery.keyboardLevel : -1
-    readonly property string keyboardText: keyboardPercent >= 0 ? keyboardPercent + " %" : "-- %"
 
     implicitWidth: display.implicitWidth + 2 * Kirigami.Units.smallSpacing
     implicitHeight: display.implicitHeight
@@ -25,9 +19,6 @@ PlasmoidItem {
 
     Plasmoid.status: PlasmaCore.Types.ActiveStatus
     activationTogglesExpanded: false
-    toolTipMainText: keyboardPresent ? "Geräteakkus" : "Attack Shark X3"
-    toolTipSubText: keyboardPresent
-        ? "Attack Shark X3: " + batteryText + "\nTastatur: " + keyboardText : batteryText
 
     DBus.DBusServiceWatcher {
         id: serviceWatcher
@@ -47,12 +38,18 @@ PlasmoidItem {
         path: "/io/github/attackshark/X3Battery"
         iface: root.busName
 
-        property bool keyboardConnected: false
+        property real mouseLevel: -1
+        property bool mouseCharging: false
         property real keyboardLevel: -1
+        property bool keyboardCharging: false
+        property bool keyboardConnected: false
 
         onPropertiesChanged: {
-            // Read both keys after Plasma has applied the entire D-Bus update.
+            // The initial D-Bus reply can wrap primitive values in QML value objects.
+            mouseLevel = Number(properties.Percent ?? -1);
+            mouseCharging = Number(properties.Charging ?? 0) === 1;
             keyboardLevel = Number(properties.KeyboardPercent ?? -1);
+            keyboardCharging = Number(properties.KeyboardCharging ?? 0) === 1;
             keyboardConnected = Number(properties.KeyboardPresent ?? 0) === 1;
         }
     }
@@ -64,48 +61,65 @@ PlasmoidItem {
         spacing: Kirigami.Units.smallSpacing
 
         BatteryDisplay {
+            deviceName: "Attack Shark X3"
             iconSource: "input-mouse-symbolic"
-            levelText: root.batteryText
+            level: serviceWatcher.registered ? battery.mouseLevel : -1
+            charging: serviceWatcher.registered && battery.mouseCharging
         }
 
         BatteryDisplay {
             visible: root.keyboardPresent
+            deviceName: "Tastatur"
             iconSource: "input-keyboard-symbolic"
-            levelText: root.keyboardText
+            level: battery.keyboardLevel === 99 ? 100 : battery.keyboardLevel
+            charging: battery.keyboardCharging
         }
     }
 
-    component BatteryDisplay: ColumnLayout {
+    component BatteryDisplay: PlasmaCore.ToolTipArea {
         id: device
+        required property string deviceName
         required property string iconSource
-        required property string levelText
+        required property real level
+        required property bool charging
+        readonly property string levelText: level >= 0 ? level + " %" : "-- %"
 
+        implicitWidth: column.implicitWidth
+        implicitHeight: column.implicitHeight
         Layout.fillHeight: true
-        spacing: 0
+        mainText: deviceName
+        subText: charging ? (level >= 0 ? levelText + " · Wird geladen" : "Wird geladen") : levelText
+        icon: iconSource
 
-        Kirigami.Icon {
-            readonly property int preferredSize: Math.round(Kirigami.Units.iconSizes.small * 1.25)
+        ColumnLayout {
+            id: column
+            anchors.fill: parent
+            spacing: 0
 
-            source: device.iconSource
-            Layout.alignment: Qt.AlignHCenter
-            Layout.fillHeight: true
-            Layout.minimumHeight: 0
-            Layout.preferredWidth: preferredSize
-            Layout.preferredHeight: preferredSize
-            Layout.maximumHeight: preferredSize
-        }
+            Kirigami.Icon {
+                readonly property int preferredSize: Math.round(Kirigami.Units.iconSizes.small * 1.25)
 
-        PlasmaComponents.Label {
-            id: label
-            text: device.levelText
-            font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.9
-            horizontalAlignment: Text.AlignHCenter
-            Layout.preferredWidth: Math.ceil(widest.advanceWidth)
+                source: device.iconSource
+                Layout.alignment: Qt.AlignHCenter
+                Layout.fillHeight: true
+                Layout.minimumHeight: 0
+                Layout.preferredWidth: preferredSize
+                Layout.preferredHeight: preferredSize
+                Layout.maximumHeight: preferredSize
+            }
 
-            TextMetrics {
-                id: widest
-                font: label.font
-                text: "100 %"
+            PlasmaComponents.Label {
+                id: label
+                text: device.charging ? "\u26A1\uFE0E" : device.levelText
+                font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.9
+                horizontalAlignment: Text.AlignHCenter
+                Layout.preferredWidth: Math.ceil(widest.advanceWidth)
+
+                TextMetrics {
+                    id: widest
+                    font: label.font
+                    text: "100 %"
+                }
             }
         }
     }

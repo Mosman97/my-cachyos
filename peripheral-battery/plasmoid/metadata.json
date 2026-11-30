@@ -2,11 +2,11 @@
     "KPackageStructure": "Plasma/Applet",
     "KPlugin": {
         "Id": "io.github.attackshark.x3battery",
-        "Name": "Attack Shark X3 Battery",
-        "Name[de]": "Attack Shark X3 Akku",
-        "Description": "Battery level of the Attack Shark X3 mouse",
-        "Description[de]": "Akkustand der Attack Shark X3",
-        "Icon": "input-mouse-symbolic",
+        "Name": "Peripheral Batteries",
+        "Name[de]": "Geräteakkus",
+        "Description": "Battery levels of the wireless mouse and keyboard",
+        "Description[de]": "Akkustände von kabelloser Maus und Tastatur",
+        "Icon": "battery",
         "Category": "System Information",
         "Version": "1.0.1",
         "License": "MIT"
